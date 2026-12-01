@@ -84,7 +84,7 @@ def build_html(item, now):
     img {{ display:block; width:{WIDTH}px; height:{ph}px; }}
     .txt {{ height:{HEIGHT - ph}px; padding:{"56px 90px 48px" if has_text else "0 90px 40px"}; display:flex; flex-direction:column; justify-content:flex-end; }}
     .box {{ flex:1; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }}
-    .q {{ font-size:72px; line-height:1.32; font-weight:600; }}
+    .q {{ font-size:72px; line-height:1.32; font-weight:600; font-feature-settings:"pwid" 1; }}
     .by {{ font-family:"Noto Sans CJK TC",sans-serif; font-size:32px; color:#555; margin-top:24px; }}
     .foot {{ display:flex; justify-content:space-between; font-family:"Noto Sans CJK TC",sans-serif;
       font-size:28px; color:#666; border-top:3px solid #000; padding-top:22px; margin-top:24px; }}
