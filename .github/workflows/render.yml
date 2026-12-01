@@ -1,0 +1,63 @@
+name: Render today's quote
+
+on:
+  schedule:
+    - cron: "7 * * * *"     # 每小時第 7 分鐘重新挑一次、排一次版（UTC，GitHub 可能延遲幾分鐘）
+    - cron: "23 4 1 * *"    # 每月 1 號留一個 commit，避免 GitHub 停掉排程
+  push:
+    paths: ["collection/**"]  # 加入新收藏就馬上更新
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  render:
+    if: github.event.schedule != '23 4 1 * *'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-cjk fonts-noto-cjk-extra
+          pip install -q -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Render image
+        env:
+          TZ_NAME: ${{ vars.TZ_NAME || 'Asia/Taipei' }}
+        run: python render.py
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          retention-days: 1
+
+      - uses: actions/deploy-pages@v4
+
+  keepalive:
+    if: github.event.schedule == '23 4 1 * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          date -u > .keepalive
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "keepalive"
+          git push

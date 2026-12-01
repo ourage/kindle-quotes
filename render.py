@@ -1,0 +1,134 @@
+"""從收藏裡挑出今天要顯示的那一則，排成 Kindle Paperwhite 3 用的 1072×1448 灰階 PNG。
+
+每則收藏是 collection/ 底下的一個資料夾，例如 collection/001/：
+  source.jpg   原始截圖
+  meta.json    {"text": "句子", "by": "出處（可省略）",
+                "added": "2026-12-01T19:10:00+08:00",
+                "crop": [左, 上, 右, 下]  照片要保留的範圍（原圖像素，可省略）}
+
+挑選規則：
+  最新一則加入未滿 24 小時 → 顯示最新那則
+  其他時候 → 每天從全部收藏裡輪播一則（順序打亂、一輪內不重複）
+
+環境變數：TZ_NAME（預設 Asia/Taipei）、NOW（測試用）
+"""
+
+import base64
+import html
+import io
+import json
+import os
+import random
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from PIL import Image, ImageOps
+from playwright.sync_api import sync_playwright
+
+WIDTH, HEIGHT = 1072, 1448
+MAX_PHOTO_H = 900
+WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+TZ = ZoneInfo(os.environ.get("TZ_NAME", "Asia/Taipei"))
+COLLECTION = Path("collection")
+OUT = Path("site") / "today.png"
+
+
+def load_items():
+    items = []
+    for d in sorted(p for p in COLLECTION.iterdir() if p.is_dir()) if COLLECTION.exists() else []:
+        meta_path = d / "meta.json"
+        if not meta_path.exists():
+            continue
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta["id"] = d.name
+        meta["dir"] = d
+        meta["added_dt"] = datetime.fromisoformat(meta["added"]).astimezone(TZ)
+        items.append(meta)
+    return items
+
+
+def pick(items, now):
+    newest = max(items, key=lambda m: m["added_dt"])
+    if now - newest["added_dt"] < timedelta(hours=24):
+        return newest
+    n = len(items)
+    day = (now.date() - date(2026, 1, 1)).days
+    order = random.Random(day // n).sample(range(n), n)
+    return items[order[day % n]]
+
+
+def photo_data_uri(item):
+    src = next(p for p in item["dir"].iterdir() if p.stem == "source")
+    img = ImageOps.exif_transpose(Image.open(src)).convert("L")
+    if item.get("crop"):
+        img = img.crop(tuple(item["crop"]))
+    img = ImageOps.autocontrast(img, cutoff=1)
+    h = min(round(img.height * WIDTH / img.width), MAX_PHOTO_H)
+    img = ImageOps.fit(img, (WIDTH, h), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(), h
+
+
+def build_html(item, now):
+    uri, ph = photo_data_uri(item)
+    by = f'<div class="by">— {html.escape(item["by"])}</div>' if item.get("by") else ""
+    text = html.escape(item["text"]).replace("\n", "<br>")
+    d = now.date()
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+    * {{ margin:0; padding:0; box-sizing:border-box; }}
+    body {{ width:{WIDTH}px; height:{HEIGHT}px; background:#fff; color:#000; overflow:hidden;
+      font-family:"Noto Serif CJK TC","Noto Serif TC",serif; }}
+    img {{ display:block; width:{WIDTH}px; height:{ph}px; }}
+    .txt {{ height:{HEIGHT - ph}px; padding:56px 90px 48px; display:flex; flex-direction:column; }}
+    .box {{ flex:1; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }}
+    .q {{ font-size:72px; line-height:1.32; font-weight:600; }}
+    .by {{ font-family:"Noto Sans CJK TC",sans-serif; font-size:32px; color:#555; margin-top:24px; }}
+    .foot {{ display:flex; justify-content:space-between; font-family:"Noto Sans CJK TC",sans-serif;
+      font-size:28px; color:#666; border-top:3px solid #000; padding-top:22px; margin-top:24px; }}
+    </style></head><body>
+    <img src="{uri}">
+    <div class="txt">
+      <div class="box" id="box"><div class="q" id="q">{text}</div>{by}</div>
+      <div class="foot"><span>收藏 #{item["id"]}</span>
+        <span>{d.month} 月 {d.day} 日 {WEEKDAYS[d.weekday()]}</span></div>
+    </div>
+    <script>
+      // 字太多就自動縮小，直到放得下
+      const box = document.getElementById('box'), q = document.getElementById('q');
+      let s = 72;
+      while (box.scrollHeight > box.clientHeight && s > 30) {{ s -= 2; q.style.fontSize = s + 'px'; }}
+    </script>
+    </body></html>"""
+
+
+def render(html_text):
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(".rgb.png")
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
+        page.set_content(html_text, wait_until="load")
+        page.screenshot(path=str(tmp))
+        browser.close()
+    Image.open(tmp).convert("L").save(OUT, optimize=True)
+    tmp.unlink()
+
+
+def main():
+    now = datetime.fromisoformat(os.environ["NOW"]).replace(tzinfo=TZ) if os.environ.get("NOW") else datetime.now(TZ)
+    items = load_items()
+    if not items:
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("L", (WIDTH, HEIGHT), 255).save(OUT)
+        print("收藏是空的")
+    else:
+        item = pick(items, now)
+        render(build_html(item, now))
+        print(f"今天顯示：#{item['id']}（共 {len(items)} 則）")
+    (OUT.parent / "index.html").write_text("", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
