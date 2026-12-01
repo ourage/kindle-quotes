@@ -2,7 +2,7 @@
 
 每則收藏是 collection/ 底下的一個資料夾，例如 collection/001/：
   source.jpg   原始截圖
-  meta.json    {"text": "句子", "by": "出處（可省略）",
+  meta.json    {"text": "句子（可省略，省略就只放照片）", "by": "出處（可省略）",
                 "added": "2026-12-01T19:10:00+08:00",
                 "crop": [左, 上, 右, 下]  照片要保留的範圍（原圖像素，可省略）}
 
@@ -58,13 +58,13 @@ def pick(items, now):
     return items[order[day % n]]
 
 
-def photo_data_uri(item):
+def photo_data_uri(item, max_h):
     src = next(p for p in item["dir"].iterdir() if p.stem == "source")
     img = ImageOps.exif_transpose(Image.open(src)).convert("L")
     if item.get("crop"):
         img = img.crop(tuple(item["crop"]))
     img = ImageOps.autocontrast(img, cutoff=1)
-    h = min(round(img.height * WIDTH / img.width), MAX_PHOTO_H)
+    h = min(round(img.height * WIDTH / img.width), max_h)
     img = ImageOps.fit(img, (WIDTH, h), Image.LANCZOS)
     buf = io.BytesIO()
     img.save(buf, "PNG")
@@ -72,16 +72,17 @@ def photo_data_uri(item):
 
 
 def build_html(item, now):
-    uri, ph = photo_data_uri(item)
+    has_text = bool(item.get("text", "").strip())
+    uri, ph = photo_data_uri(item, MAX_PHOTO_H if has_text else HEIGHT - 110)
     by = f'<div class="by">— {html.escape(item["by"])}</div>' if item.get("by") else ""
-    text = html.escape(item["text"]).replace("\n", "<br>")
+    text = html.escape(item.get("text", "")).replace("\n", "<br>")
     d = now.date()
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
     * {{ margin:0; padding:0; box-sizing:border-box; }}
     body {{ width:{WIDTH}px; height:{HEIGHT}px; background:#fff; color:#000; overflow:hidden;
       font-family:"Noto Serif CJK TC","Noto Serif TC",serif; }}
     img {{ display:block; width:{WIDTH}px; height:{ph}px; }}
-    .txt {{ height:{HEIGHT - ph}px; padding:56px 90px 48px; display:flex; flex-direction:column; }}
+    .txt {{ height:{HEIGHT - ph}px; padding:{"56px 90px 48px" if has_text else "0 90px 40px"}; display:flex; flex-direction:column; justify-content:flex-end; }}
     .box {{ flex:1; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }}
     .q {{ font-size:72px; line-height:1.32; font-weight:600; }}
     .by {{ font-family:"Noto Sans CJK TC",sans-serif; font-size:32px; color:#555; margin-top:24px; }}
