@@ -117,10 +117,64 @@ def render(html_text):
     tmp.unlink()
 
 
+# ---------- 感恩日記 ----------
+# gratitude/2026-12-03.json  {"text": "一句話", "written": "2026-12-03T23:10:00+08:00"}
+# 晚上寫的那則，從隔天早上 6 點顯示到再隔天早上 6 點，期間優先於收藏。
+GRATITUDE = Path("gratitude")
+DAY_START_HOUR = 6
+
+
+def todays_gratitude(now):
+    if not GRATITUDE.exists():
+        return None
+    effective_day = (now - timedelta(hours=DAY_START_HOUR)).date()
+    for f in sorted(GRATITUDE.glob("*.json"), reverse=True):
+        g = json.loads(f.read_text(encoding="utf-8"))
+        written = datetime.fromisoformat(g["written"]).astimezone(TZ)
+        show_day = (written - timedelta(hours=DAY_START_HOUR)).date() + timedelta(days=1)
+        if show_day == effective_day:
+            g["written_dt"] = written
+            return g
+    return None
+
+
+def build_gratitude_html(g, now):
+    text = html.escape(g["text"]).replace("\n", "<br>")
+    d = now.date()
+    w = g["written_dt"]
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+    * {{ margin:0; padding:0; box-sizing:border-box; }}
+    body {{ width:{WIDTH}px; height:{HEIGHT}px; background:#fff; color:#000; overflow:hidden;
+      font-family:"Noto Serif CJK TC","Noto Serif TC",serif; }}
+    .page {{ height:100%; padding:120px 110px 48px; display:flex; flex-direction:column; }}
+    .label {{ font-family:"Noto Sans CJK TC",sans-serif; font-size:34px; letter-spacing:8px; color:#555;
+      border-bottom:3px solid #000; padding-bottom:22px; }}
+    .box {{ flex:1; overflow:hidden; display:flex; align-items:center; }}
+    .q {{ font-size:84px; line-height:1.45; font-weight:600; font-feature-settings:"pwid" 1; }}
+    .foot {{ display:flex; justify-content:space-between; font-family:"Noto Sans CJK TC",sans-serif;
+      font-size:28px; color:#666; border-top:3px solid #000; padding-top:22px; }}
+    </style></head><body><div class="page">
+      <div class="label">昨晚的感謝</div>
+      <div class="box" id="box"><div class="q" id="q">{text}</div></div>
+      <div class="foot"><span>寫於 {w.month} 月 {w.day} 日晚上</span>
+        <span>{d.month} 月 {d.day} 日 {WEEKDAYS[d.weekday()]}</span></div>
+    </div>
+    <script>
+      const box = document.getElementById('box'), q = document.getElementById('q');
+      let s = 84;
+      while (q.scrollHeight > box.clientHeight && s > 36) {{ s -= 2; q.style.fontSize = s + 'px'; }}
+    </script>
+    </body></html>"""
+
+
 def main():
     now = datetime.fromisoformat(os.environ["NOW"]).replace(tzinfo=TZ) if os.environ.get("NOW") else datetime.now(TZ)
+    g = todays_gratitude(now)
     items = load_items()
-    if not items:
+    if g:
+        render(build_gratitude_html(g, now))
+        print("今天顯示：感恩日記")
+    elif not items:
         OUT.parent.mkdir(parents=True, exist_ok=True)
         Image.new("L", (WIDTH, HEIGHT), 255).save(OUT)
         print("收藏是空的")
