@@ -5,7 +5,7 @@ on:
     - cron: "7 * * * *"     # 每小時第 7 分鐘重新挑一次、排一次版（UTC，GitHub 可能延遲幾分鐘）
     - cron: "23 4 1 * *"    # 每月 1 號留一個 commit，避免 GitHub 停掉排程
   push:
-    paths: ["collection/**"]  # 加入新收藏就馬上更新
+    paths: ["collection/**", "gratitude/**"]  # 加入新收藏或感恩日記就馬上更新
   workflow_dispatch:
 
 permissions:
