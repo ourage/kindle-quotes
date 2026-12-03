@@ -1,13 +1,13 @@
 #!/bin/sh
 # Kindle 每日收藏：開始
 # 放進 Kindle 的 documents 資料夾，在書庫點它就會開始。
-# 第一版：保持喚醒、每小時抓一次圖。請讓 Kindle 一直插著電。
+# 第一版：保持喚醒、每小時固定時間抓一次圖。請讓 Kindle 一直插著電。
 
 # ====== 只要改這一行 ======
 URL="https://ourage.github.io/kindle-quotes/today.png"
 # ==========================
 
-INTERVAL=3600
+FETCH_MINUTE=20   # 每小時第 20 分鐘抓圖（GitHub 約在第 7 分鐘產圖，留一點緩衝）
 DIR=/mnt/us/kindle-quotes
 IMG="$DIR/today.png"
 LOG="$DIR/log.txt"
@@ -38,7 +38,11 @@ loop() {
     else
       echo "$(date) 下載失敗" >> "$LOG"
     fi
-    sleep $INTERVAL
+    # 睡到下一個整點的第 FETCH_MINUTE 分
+    M=$(date +%M | sed 's/^0//'); S=$(date +%S | sed 's/^0//')
+    WAIT=$(( ( (FETCH_MINUTE - M + 60) % 60 ) * 60 - S ))
+    [ $WAIT -le 60 ] && WAIT=$(( WAIT + 3600 ))
+    sleep $WAIT
   done
 }
 
