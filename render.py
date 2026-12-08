@@ -118,8 +118,8 @@ def render(html_text):
 
 
 # ---------- 感恩日記 ----------
-# gratitude/2026-12-03.json  {"text": "一句話", "written": "2026-12-03T23:10:00+08:00"}
-# 晚上寫的那則，從隔天早上 6 點顯示到再隔天早上 6 點，期間優先於收藏。
+# gratitude/2026-12-03.json  {"written": "2026-12-03T23:10:00+08:00"}
+# 只記錄「今晚寫了沒」，內容不放進 repo（存在 Notion）。
 GRATITUDE = Path("gratitude")
 DAY_START_HOUR = 6
 
@@ -152,7 +152,7 @@ def written_tonight(now):
 
 
 # ---------- 一天的作息 ----------
-# 06–10 昨晚的感恩日記（沒寫就顯示收藏）
+# 06–10 收藏輪播（感恩日記內容只存在 Notion，不放上面板）
 # 10–12 拉筋提醒
 # 12–23 收藏輪播
 # 23–06 寫感恩日記的提醒；寫了就換成鼓勵的話
@@ -225,9 +225,6 @@ def main():
     elif STRETCH_START <= h < COLLECTION_START:
         render(build_text_page("早上十點", "起來\n拉筋吧。", "站起來，伸展一下身體。", now, big_size=140))
         print("今天顯示：拉筋提醒")
-    elif h < STRETCH_START and (g := todays_gratitude(now)):
-        render(build_gratitude_html(g, now))
-        print("今天顯示：感恩日記")
     elif items:
         item = pick(items, now)
         render(build_html(item, now))
